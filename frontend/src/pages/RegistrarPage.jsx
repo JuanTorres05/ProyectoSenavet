@@ -1,15 +1,22 @@
+// Página de registro unificado - HU-02
+// Solo pueden entrar admin y recepcionista (PrivateRoute lo verifica)
+// El formulario tiene dos secciones: datos del cliente y datos de su mascota
+
 import { useState } from 'react';
 import Navbar from '../components/Navbar';
 import Spinner from '../components/Spinner';
 import api from '../services/api';
 
+// Estado vacío del formulario, lo usamos también para resetear después de guardar
 const FORM_INIT = {
     cliente: { nombre: '', telefono: '', correo: '' },
     mascota: { nombre: '', especie: '', raza: '' },
 };
 
+// Mismo regex que en el backend para validar teléfono antes de enviar
 const telefonoRegex = /^[0-9+\-\s]{7,15}$/;
 
+// Validación en el cliente - no tiene sentido enviar al backend si hay errores obvios
 function validate(form) {
     const e = { cliente: {}, mascota: {} };
 
@@ -32,9 +39,10 @@ export default function RegistrarPage() {
     const [form, setForm] = useState(FORM_INIT);
     const [errors, setErrors] = useState({ cliente: {}, mascota: {} });
     const [loading, setLoading] = useState(false);
-    const [success, setSuccess] = useState(null);
+    const [success, setSuccess] = useState(null);  // datos del registro exitoso
     const [apiError, setApiError] = useState('');
 
+    // Helpers para actualizar solo la sección de cliente o mascota sin pisar la otra
     function setCliente(field, value) {
         setForm((f) => ({ ...f, cliente: { ...f.cliente, [field]: value } }));
     }
@@ -45,6 +53,8 @@ export default function RegistrarPage() {
 
     async function handleSubmit(e) {
         e.preventDefault();
+
+        // Validación local primero
         const v = validate(form);
         if (v) { setErrors(v); return; }
 
@@ -54,17 +64,23 @@ export default function RegistrarPage() {
         setErrors({ cliente: {}, mascota: {} });
 
         try {
+            // POST al backend - el interceptor de api.js agrega el token automáticamente
             const { data } = await api.post('/clientes/registrar', form);
+
+            // Guardamos la respuesta para mostrar la confirmación con nombres
             setSuccess(data);
+
+            // Reseteamos el formulario para poder registrar otro cliente
             setForm(FORM_INIT);
         } catch (err) {
             const status = err.response?.status;
             const body = err.response?.data;
 
             if (status === 409) {
+                // Correo ya existe en la BD (restricción UNIQUE)
                 setApiError('El correo electrónico ya está registrado en el sistema.');
             } else if (status === 400 && body?.errors) {
-                // Errores Zod del backend → mapear al estado de errores local
+                // El backend (Zod) encontró errores en los campos - los mapeamos al estado local
                 const mapped = { cliente: {}, mascota: {} };
                 body.errors.forEach(({ path, message }) => {
                     const [section, field] = path.split('.');
@@ -90,7 +106,7 @@ export default function RegistrarPage() {
                     <p className="text-slate-400 text-sm mt-1">Completa el formulario para crear un nuevo registro.</p>
                 </div>
 
-                {/* Alerta de éxito */}
+                {/* Confirmación de registro exitoso */}
                 {success && (
                     <div className="alert-success mb-6">
                         <span>✅</span>
@@ -104,7 +120,7 @@ export default function RegistrarPage() {
                     </div>
                 )}
 
-                {/* Alerta de error */}
+                {/* Error general del API */}
                 {apiError && (
                     <div className="alert-error mb-6">
                         <span>⚠️</span>
@@ -113,7 +129,7 @@ export default function RegistrarPage() {
                 )}
 
                 <form onSubmit={handleSubmit} noValidate className="space-y-6">
-                    {/* ── Sección Cliente ── */}
+                    {/* ── Sección del propietario ── */}
                     <div className="card p-6">
                         <h2 className="text-sm font-semibold text-brand-400 uppercase tracking-widest mb-5 flex items-center gap-2">
                             <span>👤</span> Datos del Cliente (Propietario)
@@ -166,7 +182,7 @@ export default function RegistrarPage() {
                         </div>
                     </div>
 
-                    {/* ── Sección Mascota ── */}
+                    {/* ── Sección de la mascota ── */}
                     <div className="card p-6">
                         <h2 className="text-sm font-semibold text-emerald-400 uppercase tracking-widest mb-5 flex items-center gap-2">
                             <span>🐾</span> Datos de la Mascota
@@ -189,6 +205,7 @@ export default function RegistrarPage() {
 
                             <div>
                                 <label className="label" htmlFor="m-especie">Especie</label>
+                                {/* Select en vez de texto libre para evitar errores de tipeo */}
                                 <select
                                     id="m-especie"
                                     value={form.mascota.especie}
@@ -225,7 +242,7 @@ export default function RegistrarPage() {
                         </div>
                     </div>
 
-                    {/* Botón */}
+                    {/* Botón de guardar */}
                     <div className="flex justify-end">
                         <button type="submit" disabled={loading} className="btn-primary px-8">
                             {loading ? <><Spinner size="sm" /> Guardando…</> : '✅ Guardar Registro'}
